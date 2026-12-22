@@ -2,7 +2,20 @@
 
 Threshold Lens compares caller-selected cutoffs for binary classification predictions. It reads a labeled probability JSONL file and emits aggregate confusion counts and metrics for each threshold. It is an offline .NET 10 command line tool; it does not train a model or select a threshold for you.
 
-This is the 0.1.0 release candidate. The `ThresholdLens.Tool` package is not published to NuGet; build and run it from source below.
+Threshold Lens is an offline .NET 10 command line tool. Version 0.1.0 is distributed as a package attached to the [GitHub Release](https://github.com/alirezaRanjbar4/threshold-lens/releases/tag/v0.1.0); it is not published to NuGet.
+
+## Install the released tool
+
+Download `ThresholdLens.Tool.0.1.0.nupkg` from the [v0.1.0 GitHub Release](https://github.com/alirezaRanjbar4/threshold-lens/releases/tag/v0.1.0). In the directory containing the package, install and run it with the .NET 10 SDK:
+
+```sh
+dotnet tool install ThresholdLens.Tool --global --add-source . --version 0.1.0
+threshold-lens predictions.jsonl --thresholds 0.5,1
+```
+
+Remove the global tool with `dotnet tool uninstall ThresholdLens.Tool --global`.
+
+You can also build and run the tool from source as shown below.
 
 ## Run from source
 
