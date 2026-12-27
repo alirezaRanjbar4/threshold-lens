@@ -54,11 +54,13 @@ public static class App
         if (text.StartsWith('\uFEFF')) text = text[1..];
         using var reader = new StringReader(text);
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        var rows = new List<(double Probability, bool Label)>();
+        var sorted = thresholds.Order().ToArray();
+        var positives = new int[sorted.Length + 1];
+        var negatives = new int[sorted.Length + 1];
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
-            if (rows.Count >= 100_000 || line.Length > 1024 * 1024) throw new InvalidDataException("Input exceeds row or line limit.");
+            if (ids.Count >= 100_000 || line.Length > 1024 * 1024) throw new InvalidDataException("Input exceeds row or line limit.");
             using var json = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8 });
             if (json.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Each line must be an object.");
             var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
@@ -67,15 +69,27 @@ public static class App
             if (!fields.TryGetValue("id", out var id) || id.ValueKind != JsonValueKind.String || id.GetString() is not { Length: > 0 and <= 256 } name || string.IsNullOrWhiteSpace(name) || !ids.Add(name)) throw new InvalidDataException("IDs must be unique nonblank strings at most 256 characters.");
             if (!fields.TryGetValue("probability", out var prob) || prob.ValueKind != JsonValueKind.Number || !prob.TryGetDouble(out var value) || !double.IsFinite(value) || value is < 0 or > 1) throw new InvalidDataException("Probability must be finite in [0,1].");
             if (!fields.TryGetValue("label", out var label) || label.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new InvalidDataException("Label must be a boolean.");
-            rows.Add((value, label.GetBoolean()));
+            // Each prediction passes a prefix of the sorted thresholds, including an exact tie.
+            var position = Array.BinarySearch(sorted, value);
+            var passed = position < 0 ? ~position : position + 1;
+            if (label.GetBoolean()) positives[passed]++;
+            else negatives[passed]++;
         }
-        if (rows.Count == 0) throw new InvalidDataException("Input is empty.");
+        if (ids.Count == 0) throw new InvalidDataException("Input is empty.");
+
+        // Suffix totals at index k count rows that passed at least k thresholds.
+        for (var k = sorted.Length - 1; k >= 0; k--)
+        {
+            positives[k] += positives[k + 1];
+            negatives[k] += negatives[k + 1];
+        }
         var results = thresholds.Select(threshold =>
         {
-            int tp = 0, fp = 0, tn = 0, fn = 0;
-            foreach (var row in rows)
-                if (row.Probability >= threshold) { if (row.Label) tp++; else fp++; }
-                else { if (row.Label) fn++; else tn++; }
+            var k = Array.BinarySearch(sorted, threshold) + 1;
+            var tp = positives[k];
+            var fp = negatives[k];
+            var tn = negatives[0] - fp;
+            var fn = positives[0] - tp;
             double? precision = tp + fp == 0 ? null : (double)tp / (tp + fp);
             double? recall = tp + fn == 0 ? null : (double)tp / (tp + fn);
             double? f1 = 2 * tp + fp + fn == 0 ? null : (double)(2 * tp) / (2 * tp + fp + fn);
@@ -83,6 +97,6 @@ public static class App
             double? falsePositiveRate = tn + fp == 0 ? null : (double)fp / (tn + fp);
             return new ThresholdResult(threshold, tp, fp, tn, fn, precision, recall, f1, specificity, falsePositiveRate);
         }).ToArray();
-        return new Report(1, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), rows.Count, "probability >= threshold", results);
+        return new Report(1, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), ids.Count, "probability >= threshold", results);
     }
 }

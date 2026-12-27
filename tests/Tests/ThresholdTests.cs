@@ -6,6 +6,31 @@ namespace Tests;
 public sealed class ThresholdTests
 {
     [Fact]
+    public void UnsortedThresholdsMatchIndependentCountsIncludingTies()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var rows = Enumerable.Range(0, 301).Select(i =>
+                new { id = $"case-{i}", probability = (i % 101) / 100.0, label = i % 3 == 0 }).ToArray();
+            File.WriteAllLines(path, rows.Select(row => JsonSerializer.Serialize(row)));
+            var thresholds = Enumerable.Range(1, 100).Select(i => (i * 37 % 101) / 100.0).ToArray();
+            var original = thresholds.ToArray();
+            var report = App.Analyze(path, thresholds);
+            Assert.Equal(original, thresholds);
+            Assert.Equal(original, report.Thresholds.Select(t => t.Threshold));
+            foreach (var t in report.Thresholds)
+            {
+                Assert.Equal(rows.Count(r => r.label && r.probability >= t.Threshold), t.TruePositive);
+                Assert.Equal(rows.Count(r => !r.label && r.probability >= t.Threshold), t.FalsePositive);
+                Assert.Equal(rows.Count(r => r.label && r.probability < t.Threshold), t.FalseNegative);
+                Assert.Equal(rows.Count(r => !r.label && r.probability < t.Threshold), t.TrueNegative);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void IncludesBothProbabilityEndpointsAtMatchingThresholds()
     {
         var path = Path.GetTempFileName();

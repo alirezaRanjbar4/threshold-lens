@@ -41,6 +41,14 @@ The JSON report includes schema version, row count, the positive rule, SHA-256 o
 
 Limits are 32 MiB per file, 100,000 rows, 1 Mi UTF-16 characters per line, and 100 thresholds. Oversized or invalid input is rejected.
 
+### Comparing many thresholds
+
+```sh
+dotnet run --project src/Cli -- examples/predictions.jsonl --thresholds 0.9,0.2,0.5
+```
+
+The report preserves the requested order. A probability equal to a threshold counts as positive. The source implementation uses binary search once per row and cumulative counts for all thresholds. It retains the bounded input snapshot and unique IDs, with no second list of probabilities and labels.
+
 ## Interpretation and privacy
 
 Choose thresholds using validation data, then estimate final performance on an independent held-out test set. This tool cannot check dataset independence. Precision depends on class prevalence, and metrics should be interpreted against the costs of false positives and false negatives. Aggregate counts and an input hash can still be sensitive; review output and data handling before sharing them.
